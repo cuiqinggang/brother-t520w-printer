@@ -258,18 +258,19 @@ async function handlePrint() {
   saveConfig()
   printing.value = true
   setNotice('', false)
+  const snapshot = {
+    baseUrl: baseUrl.value,
+    apiKey: apiKey.value,
+    printer: activePrinter.value,
+    filePath: imagePath.value,
+    fileSize: imageSize.value,
+    copies: copies.value,
+    colorMode: colorMode.value,
+    presetName: presetName.value
+  }
   try {
-    const res = await submitImagePrint({
-      baseUrl: baseUrl.value,
-      apiKey: apiKey.value,
-      printer: activePrinter.value,
-      filePath: imagePath.value,
-      fileSize: imageSize.value,
-      copies: copies.value,
-      colorMode: colorMode.value,
-      presetName: presetName.value
-    })
-    const jobId = res.jobId || res.data?.jobId || '已入队'
+    const res = await submitImagePrint(snapshot)
+    const jobId = res.jobId
     setNotice(`打印任务提交成功（任务号：${jobId}）`, false)
     const now = new Date()
     const hh = String(now.getHours()).padStart(2, '0')
@@ -277,9 +278,9 @@ async function handlePrint() {
     const ss = String(now.getSeconds()).padStart(2, '0')
     jobHistory.value.unshift({
       time: `${hh}:${mm}:${ss}`,
-      printer: activePrinter.value,
-      copies: copies.value,
-      modeLabel: colorMode.value === 'monochrome' ? '黑白' : '彩色',
+      printer: snapshot.printer,
+      copies: snapshot.copies,
+      modeLabel: snapshot.colorMode === 'monochrome' ? '黑白' : '彩色',
       result: `成功 (${jobId})`
     })
     if (jobHistory.value.length > 10) {

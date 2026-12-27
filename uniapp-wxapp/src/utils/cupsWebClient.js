@@ -50,26 +50,33 @@ export function parsePrintersResponse(payload) {
     throw new Error('打印服务返回不符合打印机列表契约')
   }
 
-  return list
-    .map((item) => {
-      if (typeof item === 'string') {
-        const validUri = VALID_PRINTER_URI_RE.test(item) ? item : ''
-        return { id: validUri || item, name: item, uri: validUri, state: 'idle', online: true }
+  return list.map((item) => {
+    if (typeof item === 'string') {
+      const trimmed = item.trim()
+      if (!VALID_PRINTER_URI_RE.test(trimmed)) {
+        throw new Error('打印机列表包含非法记录（非有效队列 URI）')
       }
-      const name = item?.name || item?.printer || item?.display_name || item?.uri || ''
-      const rawUri = String(item?.uri || item?.printer_uri || '').trim()
-      const uri = VALID_PRINTER_URI_RE.test(rawUri) ? rawUri : ''
-      const rawState = String(item?.state || item?.status || 'idle').toLowerCase()
-      const offline = rawState.includes('stop') || rawState.includes('offline') || rawState.includes('error')
-      return {
-        id: uri || name,
-        name: name || uri,
-        uri,
-        state: rawState,
-        online: !offline
-      }
-    })
-    .filter((p) => Boolean(p.id))
+      return { id: trimmed, name: trimmed, uri: trimmed, state: 'idle', online: true }
+    }
+    if (!item || typeof item !== 'object' || Array.isArray(item) || item.error) {
+      throw new Error('打印机列表包含非法或错误记录')
+    }
+    const name = String(item.name || item.printer || item.display_name || item.uri || '').trim()
+    const rawUri = String(item.uri || item.printer_uri || '').trim()
+    const uri = VALID_PRINTER_URI_RE.test(rawUri) ? rawUri : ''
+    if (!name || !uri) {
+      throw new Error('打印机列表包含缺少名称或有效 URI 的异常记录')
+    }
+    const rawState = String(item.state || item.status || 'idle').toLowerCase()
+    const offline = rawState.includes('stop') || rawState.includes('offline') || rawState.includes('error')
+    return {
+      id: uri,
+      name,
+      uri,
+      state: rawState,
+      online: !offline
+    }
+  })
 }
 
 export function validatePrintRequest({
@@ -213,13 +220,9 @@ export function submitImagePrint({
         const isValidPosInt =
           (typeof rawJobId === 'number' && Number.isInteger(rawJobId) && rawJobId > 0) ||
           (typeof rawJobId === 'string' && /^[1-9]\d*$/.test(rawJobId.trim()))
-        if (rawJobId !== null && rawJobId !== undefined && !isValidPosInt) {
-          reject(new Error('打印响应异常：任务号 jobId 不是有效正整数'))
-          return
-        }
         const validJobId = isValidPosInt ? String(rawJobId).trim() : ''
-        if (parsed.ok !== true && !validJobId) {
-          const detail = parsed?.message || '服务端未返回有效成功确认（缺少 ok=true 或有效正整数 jobId）'
+        if (!validJobId) {
+          const detail = parsed?.message || '服务端未返回有效正整数任务号 jobId'
           reject(new Error(`打印响应异常：${detail}`))
           return
         }

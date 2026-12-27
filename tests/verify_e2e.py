@@ -194,7 +194,10 @@ def run_static_checks() -> list[dict]:
             "p.uri || ''" in index_vue
             and "fileSize: imageSize.value," in index_vue
             and "imageSize.value || undefined" not in index_vue
-            and "res.jobId || res.data?.jobId" in index_vue
+            and "const jobId = res.jobId" in index_vue
+            and "已入队" not in index_vue
+            and "const snapshot = {" in index_vue
+            and "printer: snapshot.printer" in index_vue
         ),
     })
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
@@ -226,17 +229,20 @@ assert.throws(() => buildAuthHeaders(''));
 const parsed = parsePrintersResponse({
   printers: [
     { name: 'Brother_DCP_T520W', uri: 'ipp://192.168.1.52:631/ipp/print', state: 'idle' },
-    { name: 'Brother_Offline', state: 'stopped' }
+    { name: 'Brother_Offline', uri: 'ipp://192.168.1.99:631/ipp/print', state: 'stopped' }
   ]
 });
 assert.equal(parsed.length, 2);
 assert.equal(parsed[0].online, true);
 assert.equal(parsed[1].online, false);
-// R2 P1-01: invalid JSON / HTML / error object must reject, valid empty list allowed
+// R2/R3 P1-01: invalid JSON / HTML / error object / malformed items must reject, valid empty list allowed
 assert.deepEqual(parsePrintersResponse({ printers: [] }), []);
 assert.throws(() => parsePrintersResponse('<html>login</html>'));
 assert.throws(() => parsePrintersResponse({ ok: false, error: 'failed' }));
 assert.throws(() => parsePrintersResponse({ hello: 'world' }));
+assert.throws(() => parsePrintersResponse([null]));
+assert.throws(() => parsePrintersResponse([{}]));
+assert.throws(() => parsePrintersResponse([{ error: 'failed' }]));
 
 globalThis.uni = {
   request(opts) {
@@ -291,8 +297,10 @@ assert.equal(lastForm.color, 'true');
 assert.equal(lastForm.color_mode, undefined);
 assert.equal(resOk.jobId, '999');
 
-// R2 P0-02: reject {id:7, error:"failed"}, {jobId:-1}, {jobId:{}}, {ok:false, jobId:1}
+// R2/R3 P0-01/P0-02: reject missing/invalid jobId or explicit error
 for (const badPayload of [
+  { ok: true },
+  { ok: true, jobId: null },
   { id: 7, error: 'failed' },
   { jobId: -1 },
   { jobId: {} },
