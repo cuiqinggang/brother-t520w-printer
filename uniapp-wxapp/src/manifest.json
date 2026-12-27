@@ -1,0 +1,21 @@
+{
+  "name": "Brother T520W 打印助手",
+  "appid": "",
+  "description": "Brother DCP-T520W 局域网图片打印微信小程序（对接 hanxi/cups-web）",
+  "versionName": "1.0.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "vueVersion": "3",
+  "mp-weixin": {
+    "appid": "",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "minified": true
+    },
+    "usingComponents": true
+  },
+  "h5": {
+    "title": "Brother T520W 打印助手"
+  }
+}

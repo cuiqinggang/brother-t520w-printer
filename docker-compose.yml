@@ -1,0 +1,17 @@
+services:
+  cups-web:
+    image: ghcr.io/hanxi/cups-web:latest
+    container_name: brother-t520w-cups-web
+    restart: unless-stopped
+    ports:
+      - "1180:1180"
+      # - "127.0.0.1:8631:631"  # 如需单独访问 CUPS 管理界面再取消注释，避免宿主机 631 端口冲突
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      - cups_web_etc:/etc/cups
+      - cups_web_data:/data
+
+volumes:
+  cups_web_etc:
+  cups_web_data:

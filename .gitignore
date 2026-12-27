@@ -1,0 +1,8 @@
+node_modules/
+unpackage/
+dist/
+audit_r1/
+audit_r1_claude/
+tests/__pycache__/
+tests/verify_receipt.json
+.DS_Store

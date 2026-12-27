@@ -1,0 +1,19 @@
+{
+  "pages": [
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationBarTitleText": "DCP-T520W 图片打印",
+        "navigationBarBackgroundColor": "#1E40AF",
+        "navigationBarTextStyle": "white",
+        "backgroundColor": "#F3F6FB"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "DCP-T520W 图片打印",
+    "navigationBarBackgroundColor": "#1E40AF",
+    "backgroundColor": "#F3F6FB"
+  }
+}
