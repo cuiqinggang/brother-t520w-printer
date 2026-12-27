@@ -200,6 +200,7 @@ def run_static_checks() -> list[dict]:
             and "printer: snapshot.printer" in index_vue
             and "watch([baseUrl, apiKey]" in index_vue
             and "resetConnectionState()" in index_vue
+            and "printers.value.length > 0 &&" not in index_vue
         ),
     })
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
@@ -231,9 +232,12 @@ assert.throws(() => normalizeBaseUrl('192.168.1.100:1180'));
 assert.throws(() => normalizeBaseUrl('http://192.168.1.100:1180?x=1'));
 assert.throws(() => normalizeBaseUrl('http://192.168.1.100:1180#frag'));
 assert.throws(() => normalizeBaseUrl('http://192.168.1.100:99999'));
+assert.throws(() => normalizeBaseUrl('http://192.168.1.101:1180/abc\u0000x'));
 assert.equal(isValidPrinterUri('ipp://localhost:631/printers/Brother_DCP_T520W'), true);
 assert.equal(isValidPrinterUri('ipp://localhost:631/printers/Brother bad'), false);
 assert.equal(isValidPrinterUri('ipp://localhost:99999/printers/A'), false);
+assert.equal(isValidPrinterUri('ipp://localhost:631/printers/A\u0000B'), false);
+assert.throws(() => parsePrintersResponse([{ uri: 'ipp://localhost:631/printers/A\u0000B' }]));
 assert.equal(extractValidJobId(123), '123');
 assert.equal(extractValidJobId('ipp://localhost:631/jobs/123'), '123');
 assert.equal(extractValidJobId('ok'), '');

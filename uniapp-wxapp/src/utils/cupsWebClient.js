@@ -3,6 +3,7 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 const BASE_URL_RE = /^(https?):\/\/([^\s/?#:]+|\[[0-9a-fA-F:]+\])(?::(\d{1,5}))?(\/[^\s?#]*)?$/i
 const PRINTER_URI_RE = /^(ipps?|https?):\/\/([^\s/?#:]+|\[[0-9a-fA-F:]+\])(?::(\d{1,5}))?(\/[^\s?#]*)?$/i
 const JOB_URI_ID_RE = /^(?:ipps?|https?):\/\/[^\s/?#]+\/jobs\/([1-9]\d*)$/i
+const CTRL_CHAR_RE = /[\u0000-\u001F\u007F]/
 
 function isValidPort(portStr) {
   if (!portStr) return true
@@ -12,7 +13,7 @@ function isValidPort(portStr) {
 
 export function isValidPrinterUri(raw) {
   const s = String(raw || '').trim()
-  if (!s || /\s/.test(s)) return false
+  if (!s || /\s/.test(s) || CTRL_CHAR_RE.test(s)) return false
   const m = PRINTER_URI_RE.exec(s)
   return Boolean(m && isValidPort(m[3]))
 }
@@ -35,8 +36,8 @@ export function normalizeBaseUrl(rawUrl) {
   if (!raw) {
     throw new Error('请先填写 cups-web 服务地址，例如 http://192.168.1.100:1180')
   }
-  if (/\s/.test(raw) || raw.includes('?') || raw.includes('#')) {
-    throw new Error('服务地址格式非法：不能包含空格、查询参数（?）或锚点（#）')
+  if (/\s/.test(raw) || CTRL_CHAR_RE.test(raw) || raw.includes('?') || raw.includes('#')) {
+    throw new Error('服务地址格式非法：不能包含空格、控制字符、查询参数（?）或锚点（#）')
   }
   const trimmed = raw.replace(/\/+$/, '')
   const m = BASE_URL_RE.exec(trimmed)

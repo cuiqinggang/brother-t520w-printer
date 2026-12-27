@@ -292,8 +292,7 @@ async function handlePrint() {
   const currentUrl = baseUrl.value.trim()
   const currentKey = apiKey.value.trim()
   if (
-    printers.value.length > 0 &&
-    (!connected.value || currentUrl !== lastConnectedUrl.value || currentKey !== lastConnectedKey.value)
+    !connected.value || currentUrl !== lastConnectedUrl.value || currentKey !== lastConnectedKey.value
   ) {
     resetConnectionState()
     setNotice('服务地址或 API Key 已变更，请先重新连接获取最新打印机队列', true)
