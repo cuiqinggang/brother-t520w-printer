@@ -198,6 +198,8 @@ def run_static_checks() -> list[dict]:
             and "已入队" not in index_vue
             and "const snapshot = {" in index_vue
             and "printer: snapshot.printer" in index_vue
+            and "watch([baseUrl, apiKey]" in index_vue
+            and "resetConnectionState()" in index_vue
         ),
     })
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
@@ -216,6 +218,8 @@ import {
   buildAuthHeaders,
   parsePrintersResponse,
   validatePrintRequest,
+  extractValidJobId,
+  isValidPrinterUri,
   fetchPrinters,
   submitImagePrint
 } from './uniapp-wxapp/src/utils/cupsWebClient.js';
@@ -223,6 +227,17 @@ import {
 assert.equal(normalizeBaseUrl('http://192.168.1.100:1180///'), 'http://192.168.1.100:1180');
 assert.throws(() => normalizeBaseUrl(''));
 assert.throws(() => normalizeBaseUrl('192.168.1.100:1180'));
+// R4 P1-02: reject query string, fragment, whitespace, bad port
+assert.throws(() => normalizeBaseUrl('http://192.168.1.100:1180?x=1'));
+assert.throws(() => normalizeBaseUrl('http://192.168.1.100:1180#frag'));
+assert.throws(() => normalizeBaseUrl('http://192.168.1.100:99999'));
+assert.equal(isValidPrinterUri('ipp://localhost:631/printers/Brother_DCP_T520W'), true);
+assert.equal(isValidPrinterUri('ipp://localhost:631/printers/Brother bad'), false);
+assert.equal(isValidPrinterUri('ipp://localhost:99999/printers/A'), false);
+assert.equal(extractValidJobId(123), '123');
+assert.equal(extractValidJobId('ipp://localhost:631/jobs/123'), '123');
+assert.equal(extractValidJobId('ok'), '');
+assert.equal(extractValidJobId(-1), '');
 assert.deepEqual(buildAuthHeaders('cw_abc'), { Authorization: 'Bearer cw_abc' });
 assert.throws(() => buildAuthHeaders(''));
 
@@ -296,6 +311,41 @@ const resOk = await submitImagePrint({
 assert.equal(lastForm.color, 'true');
 assert.equal(lastForm.color_mode, undefined);
 assert.equal(resOk.jobId, '999');
+
+// R4 P0-01: real upstream job-uri must succeed and extract 123
+globalThis.uni = {
+  uploadFile(opts) {
+    opts.success({ statusCode: 200, data: JSON.stringify({ ok: true, jobId: 'ipp://localhost:631/jobs/123' }) });
+  }
+};
+const resUri = await submitImagePrint({
+  baseUrl: 'http://192.168.1.100:1180',
+  apiKey: 'cw_123',
+  printer: 'ipp://localhost:631/printers/Brother_DCP_T520W',
+  filePath: '/tmp/photo.jpg',
+  fileSize: 2048,
+  copies: 1,
+  colorMode: 'color'
+});
+assert.equal(resUri.jobId, '123');
+
+// R4 P0-01: ok-without-id warns user to check queue instead of faking jobId
+globalThis.uni = {
+  uploadFile(opts) {
+    opts.success({ statusCode: 200, data: JSON.stringify({ ok: true, jobId: 'ok' }) });
+  }
+};
+await assert.rejects(
+  () => submitImagePrint({
+    baseUrl: 'http://192.168.1.100:1180',
+    apiKey: 'cw_123',
+    printer: 'ipp://localhost:631/printers/Brother_DCP_T520W',
+    filePath: '/tmp/photo.jpg',
+    fileSize: 2048,
+    copies: 1
+  }),
+  /避免重复打印/
+);
 
 // R2/R3 P0-01/P0-02: reject missing/invalid jobId or explicit error
 for (const badPayload of [

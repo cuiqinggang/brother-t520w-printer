@@ -123,7 +123,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { fetchPrinters, submitImagePrint } from '../../utils/cupsWebClient'
 
 const STORAGE_KEY = 'brother_t520w_cups_cfg_v1'
@@ -135,6 +135,9 @@ const printers = ref([])
 const selectedPrinterIndex = ref(0)
 const connected = ref(false)
 const connecting = ref(false)
+const lastConnectedUrl = ref('')
+const lastConnectedKey = ref('')
+let connectSeq = 0
 
 const imagePath = ref('')
 const imageSize = ref(null)
@@ -195,25 +198,55 @@ function setNotice(msg, isErr = false) {
   statusError.value = isErr
 }
 
+function resetConnectionState() {
+  connected.value = false
+  printers.value = []
+  selectedPrinterIndex.value = 0
+  lastConnectedUrl.value = ''
+  lastConnectedKey.value = ''
+}
+
+watch([baseUrl, apiKey], () => {
+  if (
+    connected.value ||
+    printers.value.length > 0 ||
+    baseUrl.value.trim() !== lastConnectedUrl.value ||
+    apiKey.value.trim() !== lastConnectedKey.value
+  ) {
+    resetConnectionState()
+  }
+})
+
 async function handleConnect() {
   saveConfig()
+  const reqSeq = ++connectSeq
+  const reqUrl = baseUrl.value.trim()
+  const reqKey = apiKey.value.trim()
   connecting.value = true
   setNotice('', false)
   try {
-    const res = await fetchPrinters(baseUrl.value, apiKey.value)
+    const res = await fetchPrinters(reqUrl, reqKey)
+    if (reqSeq !== connectSeq || baseUrl.value.trim() !== reqUrl || apiKey.value.trim() !== reqKey) {
+      return
+    }
     printers.value = res.printers
     selectedPrinterIndex.value = 0
     connected.value = true
+    lastConnectedUrl.value = reqUrl
+    lastConnectedKey.value = reqKey
     if (res.printers.length === 0) {
       setNotice('已连上 cups-web，但未检测到已添加打印机，请先在后台添加 Brother DCP-T520W', true)
     } else {
       setNotice(`连接成功，发现 ${res.printers.length} 台打印机`, false)
     }
   } catch (err) {
-    connected.value = false
+    if (reqSeq !== connectSeq) return
+    resetConnectionState()
     setNotice(err?.message || '连接失败', true)
   } finally {
-    connecting.value = false
+    if (reqSeq === connectSeq) {
+      connecting.value = false
+    }
   }
 }
 
@@ -256,11 +289,21 @@ function changeCopies(delta) {
 
 async function handlePrint() {
   saveConfig()
+  const currentUrl = baseUrl.value.trim()
+  const currentKey = apiKey.value.trim()
+  if (
+    printers.value.length > 0 &&
+    (!connected.value || currentUrl !== lastConnectedUrl.value || currentKey !== lastConnectedKey.value)
+  ) {
+    resetConnectionState()
+    setNotice('服务地址或 API Key 已变更，请先重新连接获取最新打印机队列', true)
+    return
+  }
   printing.value = true
   setNotice('', false)
   const snapshot = {
-    baseUrl: baseUrl.value,
-    apiKey: apiKey.value,
+    baseUrl: currentUrl,
+    apiKey: currentKey,
     printer: activePrinter.value,
     filePath: imagePath.value,
     fileSize: imageSize.value,

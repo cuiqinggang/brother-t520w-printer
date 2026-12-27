@@ -1,14 +1,47 @@
 const ALLOWED_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'bmp'])
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
-const VALID_PRINTER_URI_RE = /^(?:ipps?|https?):\/\/[^/\s]+/i
+const BASE_URL_RE = /^(https?):\/\/([^\s/?#:]+|\[[0-9a-fA-F:]+\])(?::(\d{1,5}))?(\/[^\s?#]*)?$/i
+const PRINTER_URI_RE = /^(ipps?|https?):\/\/([^\s/?#:]+|\[[0-9a-fA-F:]+\])(?::(\d{1,5}))?(\/[^\s?#]*)?$/i
+const JOB_URI_ID_RE = /^(?:ipps?|https?):\/\/[^\s/?#]+\/jobs\/([1-9]\d*)$/i
+
+function isValidPort(portStr) {
+  if (!portStr) return true
+  const n = Number(portStr)
+  return Number.isInteger(n) && n >= 1 && n <= 65535
+}
+
+export function isValidPrinterUri(raw) {
+  const s = String(raw || '').trim()
+  if (!s || /\s/.test(s)) return false
+  const m = PRINTER_URI_RE.exec(s)
+  return Boolean(m && isValidPort(m[3]))
+}
+
+export function extractValidJobId(rawJobId) {
+  if (typeof rawJobId === 'number' && Number.isInteger(rawJobId) && rawJobId > 0) {
+    return String(rawJobId)
+  }
+  if (typeof rawJobId === 'string') {
+    const s = rawJobId.trim()
+    if (/^[1-9]\d*$/.test(s)) return s
+    const m = JOB_URI_ID_RE.exec(s)
+    if (m) return m[1]
+  }
+  return ''
+}
 
 export function normalizeBaseUrl(rawUrl) {
-  const trimmed = String(rawUrl || '').trim().replace(/\/+$/, '')
-  if (!trimmed) {
+  const raw = String(rawUrl || '').trim()
+  if (!raw) {
     throw new Error('请先填写 cups-web 服务地址，例如 http://192.168.1.100:1180')
   }
-  if (!/^https?:\/\/[^/\s]+/i.test(trimmed)) {
-    throw new Error('服务地址必须以 http:// 或 https:// 开头')
+  if (/\s/.test(raw) || raw.includes('?') || raw.includes('#')) {
+    throw new Error('服务地址格式非法：不能包含空格、查询参数（?）或锚点（#）')
+  }
+  const trimmed = raw.replace(/\/+$/, '')
+  const m = BASE_URL_RE.exec(trimmed)
+  if (!m || !isValidPort(m[3])) {
+    throw new Error('服务地址格式非法：需为合法 http:// 或 https:// 地址及有效端口（1-65535）')
   }
   return trimmed
 }
@@ -53,7 +86,7 @@ export function parsePrintersResponse(payload) {
   return list.map((item) => {
     if (typeof item === 'string') {
       const trimmed = item.trim()
-      if (!VALID_PRINTER_URI_RE.test(trimmed)) {
+      if (!isValidPrinterUri(trimmed)) {
         throw new Error('打印机列表包含非法记录（非有效队列 URI）')
       }
       return { id: trimmed, name: trimmed, uri: trimmed, state: 'idle', online: true }
@@ -63,7 +96,7 @@ export function parsePrintersResponse(payload) {
     }
     const name = String(item.name || item.printer || item.display_name || item.uri || '').trim()
     const rawUri = String(item.uri || item.printer_uri || '').trim()
-    const uri = VALID_PRINTER_URI_RE.test(rawUri) ? rawUri : ''
+    const uri = isValidPrinterUri(rawUri) ? rawUri : ''
     if (!name || !uri) {
       throw new Error('打印机列表包含缺少名称或有效 URI 的异常记录')
     }
@@ -94,8 +127,8 @@ export function validatePrintRequest({
   if (!cleanPrinter) {
     throw new Error('请先连接并选择目标打印机队列 URI（如 ipp://localhost:631/printers/Brother_DCP_T520W）')
   }
-  if (!VALID_PRINTER_URI_RE.test(cleanPrinter)) {
-    throw new Error('打印机参数必须是有效队列 URI（以 ipp://、ipps://、http:// 或 https:// 开头），不能使用裸名称')
+  if (!isValidPrinterUri(cleanPrinter)) {
+    throw new Error('打印机参数必须是合法队列 URI（禁止裸名称、空格、查询串或非法端口）')
   }
   if (!filePath) {
     throw new Error('请先选择需要打印的图片')
@@ -217,18 +250,20 @@ export function submitImagePrint({
           return
         }
         const rawJobId = parsed.jobId ?? parsed.job_id ?? null
-        const isValidPosInt =
-          (typeof rawJobId === 'number' && Number.isInteger(rawJobId) && rawJobId > 0) ||
-          (typeof rawJobId === 'string' && /^[1-9]\d*$/.test(rawJobId.trim()))
-        const validJobId = isValidPosInt ? String(rawJobId).trim() : ''
+        const validJobId = extractValidJobId(rawJobId)
         if (!validJobId) {
-          const detail = parsed?.message || '服务端未返回有效正整数任务号 jobId'
+          if (parsed.ok === true && typeof rawJobId === 'string' && rawJobId.trim().toLowerCase() === 'ok') {
+            reject(new Error('打印状态待确认：服务端返回 ok 但未提供任务号，请检查打印机队列避免重复打印'))
+            return
+          }
+          const detail = parsed?.message || '服务端未返回有效任务号（正整数或 /jobs/<正整数> URI）'
           reject(new Error(`打印响应异常：${detail}`))
           return
         }
         resolve({
           statusCode: res.statusCode,
           jobId: validJobId,
+          rawJobId: String(rawJobId).trim(),
           data: parsed
         })
       },
